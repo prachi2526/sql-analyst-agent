@@ -1,52 +1,77 @@
 import streamlit as st
-from agent import run_query
+import os
+from researcher import research_company
+from strategist import build_strategy
+from deck_builder import build_deck
 
 st.set_page_config(
-    page_title="Northwind Business Analyst",
+    page_title="Strategy Deck Generator",
     page_icon="📊",
     layout="centered"
 )
 
-st.title("📊 Northwind Business Analyst")
-st.markdown("Ask any business question about customers, orders, products, and sales — in plain English.")
+st.title("Strategy Deck Generator")
+st.markdown("Enter a company and business problem — get a BCG-style PowerPoint deck in seconds.")
 
 st.divider()
 
-EXAMPLE_QUESTIONS = [
-    "Which country has the most customers?",
-    "What are the top 5 best-selling products by revenue?",
-    "Which employee has processed the most orders?",
-    "What is the average order value by country?",
-    "Which product category generates the most revenue?",
-    "Who are the top 3 customers by total spend?",
+EXAMPLES = [
+    ("Netflix", "subscriber growth slowdown"),
+    ("Spotify", "podcast monetization strategy"),
+    ("Tesla", "increasing competition in EV market"),
+    ("Airbnb", "regulatory pressure in major cities"),
 ]
 
-st.markdown("**Try one of these:**")
+st.markdown("**Try an example:**")
 cols = st.columns(2)
-for i, q in enumerate(EXAMPLE_QUESTIONS):
-    if cols[i % 2].button(q, use_container_width=True):
-        st.session_state.question = q
+for i, (company, problem) in enumerate(EXAMPLES):
+    if cols[i % 2].button(f"{company} — {problem}", use_container_width=True):
+        st.session_state.company = company
+        st.session_state.problem = problem
 
 st.divider()
 
-question = st.text_input(
-    "Or type your own question:",
-    value=st.session_state.get("question", ""),
-    placeholder="e.g. Which supplier provides the most products?"
+company = st.text_input(
+    "Company name",
+    value=st.session_state.get("company", ""),
+    placeholder="e.g. Netflix"
 )
 
-if st.button("Analyse", type="primary", use_container_width=True):
-    if not question.strip():
-        st.warning("Please enter a question first.")
-    else:
-        with st.spinner("Thinking..."):
-            try:
-                answer = run_query(question)
-                st.success("Done!")
-                st.markdown("### 💡 Insight")
-                st.markdown(answer)
-            except Exception as e:
-                st.error(f"Something went wrong: {e}")
+problem = st.text_input(
+    "Business problem",
+    value=st.session_state.get("problem", ""),
+    placeholder="e.g. subscriber growth slowdown"
+)
 
-st.divider()
-st.caption("Powered by LangChain · Groq · Llama 3.3 70B · Northwind SQLite")
+if st.button("Generate Deck", type="primary", use_container_width=True):
+    if not company.strip() or not problem.strip():
+        st.warning("Please enter both a company name and a business problem.")
+    else:
+        with st.spinner("Researching..."):
+            research_data = research_company(company, problem)
+            st.success(f"Found {len(research_data['sources'])} sources")
+
+        with st.spinner("Building strategy..."):
+            strategy = build_strategy(research_data)
+            sections = strategy["sections"]
+
+        with st.spinner("Generating deck..."):
+            output_path = f"{company.replace(' ', '_')}_strategy_deck.pptx"
+            build_deck(strategy, output_path)
+
+        st.success("Deck ready!")
+
+        with open(output_path, "rb") as f:
+            st.download_button(
+                label="Download PowerPoint Deck",
+                data=f,
+                file_name=output_path,
+                mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                use_container_width=True
+            )
+
+        st.divider()
+
+        with st.expander("Situation"):
+            st.write(sections.get("SITUATION", ""))
+        with st.expander("Complic
